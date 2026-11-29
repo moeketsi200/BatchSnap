@@ -87,15 +87,27 @@ async function submitWithPhantom(
   }).add(instruction);
 
   let signature: string;
-  if (provider.signAndSendTransaction) {
-    ({ signature } = await provider.signAndSendTransaction(transaction, {
-      preflightCommitment: "confirmed",
-    }));
-  } else if (provider.signTransaction) {
-    const signed = await provider.signTransaction(transaction);
-    signature = await connection.sendRawTransaction(signed.serialize());
-  } else {
-    throw new Error("The connected wallet cannot sign Solana transactions.");
+  try {
+    if (provider.signTransaction) {
+      const signed = await provider.signTransaction(transaction);
+      signature = await connection.sendRawTransaction(signed.serialize(), {
+        preflightCommitment: "confirmed",
+      });
+    } else if (provider.signAndSendTransaction) {
+      ({ signature } = await provider.signAndSendTransaction(transaction, {
+        preflightCommitment: "confirmed",
+      }));
+    } else {
+      throw new Error("The connected wallet cannot sign Solana transactions.");
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message === "Unexpected error") {
+      throw new Error(
+        "Phantom returned 'Unexpected error'. Make sure Phantom is in Devnet Testnet Mode (Settings → Developer Settings → Testnet Mode) and your wallet has Devnet SOL."
+      );
+    }
+    throw err;
   }
 
   const confirmation = await connection.confirmTransaction(
