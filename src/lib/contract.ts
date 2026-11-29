@@ -18,7 +18,7 @@ export async function peekNextBatchId(): Promise<number> {
 }
 
 export async function anchorBatchOnChain(input: {
-  producer: `0x${string}`;
+  producer: string;
   ipfsCID: string;
   primarySecretHash: string;
   unitSecretHashes: string[];

@@ -22,6 +22,10 @@ artifacts/
 .env.*
 !.env.example
 
+# Anchor & Rust build artifacts (keep program keypairs out of git)
+target/
+.anchor/
+
 # Local dev data & OS
 .DS_Store
 *.pem

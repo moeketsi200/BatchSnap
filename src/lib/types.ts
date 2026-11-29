@@ -55,7 +55,7 @@ export interface SerializedLabelUnit {
  */
 export interface OnChainBatch {
   batchId: number;
-  producer: `0x${string}`;
+  producer: string;
   ipfsCID: string;
   secretHash: `0x${string}`;
   createdAt: number;
@@ -98,7 +98,7 @@ export interface CreateBatchRequest {
   productName: string;
   category: ProductCategory;
   producerName: string;
-  producerAddress?: `0x${string}`;
+  producerAddress?: string;
   originRegion: string;
   coordinates?: {
     lat: number;
@@ -114,11 +114,21 @@ export interface CreateBatchRequest {
   attributes?: BatchAttribute[];
 }
 
+export interface PreparedBatchResponse {
+  batchId: number;
+  ipfsCID: string;
+  primarySecretHash: `0x${string}`;
+  unitSecretHashes: `0x${string}`[];
+  metadata: BatchMetadata;
+  labels: SerializedLabelUnit[];
+}
+
 export interface CreateBatchResponse {
   batchId: number;
   ipfsCID: string;
-  txHash: `0x${string}`;
+  txHash: string;
   chainId: number;
+  network?: "solana-devnet" | "local-fallback";
   batch: OnChainBatch;
   metadata: BatchMetadata;
   labels: SerializedLabelUnit[];

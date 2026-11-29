@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "BatchSnap | Web3 Provenance Studio",
   description:
-    "Create immutable product records, anchor them to public Layer 2 chains, and print customizable cryptographic QR labels in under 60 seconds.",
+    "Create immutable product records, anchor them to Solana, and print customizable cryptographic QR labels in under 60 seconds.",
 };
 
 export default function RootLayout({

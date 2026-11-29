@@ -22,7 +22,7 @@ Small producers (coffee roasters, honey harvesters, olive oil estates) face grow
 ## ✨ Features & Upgrades
 
 - **No-Code Studio:** A gorgeous Glassmorphism UI tailored for field use. Takes less than a minute on a mobile or desktop screen.
-- **SQLite / Prisma Backend:** Seamlessly simulates Layer 2 blockchain state and IPFS pinning using a blazingly fast local SQLite database.
+- **Solana Devnet Anchor Registry (with Local Fallback):** Anchors batch provenance, serialized unit secret hashes, single-claim state, and tamper reports on Solana (`programs/batch_registry`), with automatic Prisma/SQLite fallback when `NEXT_PUBLIC_SOLANA_PROGRAM_ID` is unset.
 - **Print-Ready CSS Export:** Uses advanced Tailwind `print:` modifiers to automatically compile serialized QR codes into standard Avery label templates (e.g. 5160, 5163) for immediate inkjet printing.
 - **Optics-Optimized QR Codes:** Camera-optimized SVG QR matrices with **Lucide vector emblem** overlays and highly scannable color contrasting. 
 - **Single-Claim Anti-Counterfeiting:** Detects duplicate scans instantly. If a bad actor prints 50 copies of a single QR code, the first scan claims the genuine token and subsequent scans flash a 🚨 Tamper Warning.
@@ -43,9 +43,10 @@ BatchSnap operates in three seamless phases:
 ## 🚀 Tech Stack
 
 - **Framework:** Next.js 15 (App Router)
+- **Blockchain:** Solana Devnet (Anchor program in `programs/batch_registry`, `@solana/web3.js`, Phantom wallet)
 - **Styling:** Tailwind CSS (Dark Mode, Glassmorphism, Print Media Queries)
-- **Database & ORM:** Prisma + SQLite
-- **Cryptography:** Node.js `crypto` (Ethereum-compatible Keccak-256)
+- **Database & ORM:** Prisma + SQLite (local fallback & IPFS metadata cache)
+- **Cryptography:** Pure TypeScript Keccak-256 (matching `solana_program::keccak::hash` on-chain)
 - **CI/CD:** GitHub Actions (SLSA Generic Generator)
 
 ---
@@ -54,44 +55,56 @@ BatchSnap operates in three seamless phases:
 
 ```text
 BatchSnap/
-├── web/                   # Next.js Application Root
-│   ├── prisma/
-│   │   ├── schema.prisma  # SQLite Relational Schema
-│   │   └── dev.db         # Local database state
-│   ├── src/
-│   │   ├── app/
-│   │   │   ├── (producer)/# Producer Web3 Studio & Dashboard
-│   │   │   ├── api/       # Next.js Route Handlers (DB/IPFS)
-│   │   │   └── v/[id]/    # Consumer Verification Screen
-│   │   ├── components/    # Reusable UI & Label Renderers (PrintableLabelSheet)
-│   │   └── lib/           # Prisma Client, Crypto, & Service Logic
+├── programs/
+│   └── batch_registry/    # Solana Anchor program (Rust)
+├── prisma/
+│   ├── schema.prisma      # SQLite Relational Schema
+│   └── dev.db             # Local database state
+├── src/
+│   ├── app/
+│   │   ├── (producer)/    # Producer Web3 Studio & Dashboard
+│   │   ├── api/           # Next.js Route Handlers (Batches/Verify/IPFS)
+│   │   └── v/[id]/        # Consumer Verification Screen
+│   ├── components/        # Reusable UI & Label Renderers (PrintableLabelSheet)
+│   └── lib/               # Solana client/registry, Prisma Client, Crypto, & Service Logic
+├── Anchor.toml            # Anchor Devnet configuration
 ├── .github/workflows/     # CI/CD Pipelines
 └── README.md
 ```
 
 ---
 
-## ⚙️ Quickstart (Local Development)
+## ⚙️ Quickstart (Local Development & Solana Devnet)
 
 ### Prerequisites
 - Node.js >= 20.x
+- (Optional for live Solana Devnet) Rust, Solana CLI, Anchor CLI, and Phantom browser wallet
 
-### 1. Clone the repository
+### 1. Clone and install
 
 ```bash
 git clone git@github.com:moeketsi200/BatchSnap.git
 cd BatchSnap
-```
-
-### 2. Database Initialization
-
-The app uses Prisma and SQLite for zero-config local development. Navigate to the `web` folder and push the schema:
-
-```bash
-cd web
 npm install
 npx prisma db push
 ```
+
+### 2. Deploy the Solana Program (for live Devnet mode)
+
+```bash
+anchor build
+anchor deploy --provider.cluster devnet
+```
+
+Copy the deployed program ID into `.env.local`:
+
+```bash
+NEXT_PUBLIC_SOLANA_PROGRAM_ID=<your_deployed_program_id>
+# Optional custom RPC:
+# NEXT_PUBLIC_SOLANA_RPC_URL=https://api.devnet.solana.com
+```
+
+> If `NEXT_PUBLIC_SOLANA_PROGRAM_ID` is not set, BatchSnap automatically runs in local SQLite fallback mode so you can still test the full QR generation and verification flow locally.
 
 ### 3. Run the Development Server
 

@@ -26,11 +26,13 @@ import {
   ZapIcon,
 } from "@/components/LucideIcons";
 import { PrintableLabelSheet } from "@/components/PrintableLabelSheet";
+import { connectSolanaWallet, createBatchOnSolana } from "@/lib/solana-client";
 import type {
   BatchMetadata,
   CreateBatchResponse,
   LabelTemplateType,
   OnChainBatch,
+  PreparedBatchResponse,
   ProductCategory,
 } from "@/lib/types";
 
@@ -137,13 +139,23 @@ export default function ProducerDashboardPage() {
     null
   );
   const [recentBatches, setRecentBatches] = useState<BatchSummaryItem[]>([]);
+  const [walletAddress, setWalletAddress] = useState<string | null>(null);
+  const [solanaConfigured, setSolanaConfigured] = useState<boolean>(
+    Boolean(process.env.NEXT_PUBLIC_SOLANA_PROGRAM_ID)
+  );
 
   const fetchBatches = async () => {
     try {
       const res = await fetch("/api/batches", { cache: "no-store", headers: { "Cache-Control": "no-cache" } });
       if (!res.ok) return;
-      const data = (await res.json()) as { batches: BatchSummaryItem[] };
+      const data = (await res.json()) as {
+        batches: BatchSummaryItem[];
+        solanaConfigured?: boolean;
+      };
       setRecentBatches(data.batches || []);
+      if (typeof data.solanaConfigured === "boolean") {
+        setSolanaConfigured(data.solanaConfigured);
+      }
     } catch {
       // Ignore background poll errors
     }
@@ -164,12 +176,75 @@ export default function ProducerDashboardPage() {
     setStoryNote(preset.storyNote);
   };
 
+  const handleConnectWallet = async () => {
+    setError(null);
+    try {
+      const address = await connectSolanaWallet();
+      setWalletAddress(address);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to connect Phantom wallet");
+    }
+  };
+
   const handleCreateBatch = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
     setError(null);
 
     try {
+      if (solanaConfigured) {
+        const activeWallet = walletAddress || (await connectSolanaWallet());
+        if (!walletAddress) setWalletAddress(activeWallet);
+
+        const prepareRes = await fetch("/api/batches", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: "prepare",
+            productName,
+            category,
+            producerName,
+            producerAddress: activeWallet,
+            originRegion,
+            harvestOrProductionDate: harvestDate,
+            unitCount,
+            labelTemplate,
+            storyNote,
+            attributes: [
+              { trait_type: "Lab Certificate (CoA)", value: coaValue },
+              { trait_type: "Quality / Spec", value: purityValue },
+            ],
+          }),
+        });
+
+        const prepared = (await prepareRes.json()) as PreparedBatchResponse & { error?: string };
+        if (!prepareRes.ok) {
+          throw new Error(prepared.error || "Failed to prepare Solana batch");
+        }
+
+        const signature = await createBatchOnSolana(prepared, activeWallet);
+
+        setCreatedBatch({
+          batchId: prepared.batchId,
+          ipfsCID: prepared.ipfsCID,
+          txHash: signature,
+          chainId: 0,
+          network: "solana-devnet",
+          batch: {
+            batchId: prepared.batchId,
+            producer: activeWallet,
+            ipfsCID: prepared.ipfsCID,
+            secretHash: prepared.primarySecretHash,
+            createdAt: Math.floor(Date.now() / 1000),
+            isClaimed: false,
+          },
+          metadata: prepared.metadata,
+          labels: prepared.labels,
+        });
+        await fetchBatches();
+        return;
+      }
+
       const response = await fetch("/api/batches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -177,6 +252,7 @@ export default function ProducerDashboardPage() {
           productName,
           category,
           producerName,
+          producerAddress: walletAddress || undefined,
           originRegion,
           harvestOrProductionDate: harvestDate,
           unitCount,
@@ -222,16 +298,28 @@ export default function ProducerDashboardPage() {
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Anchor small-batch harvests to Layer 2 &amp; print tamper-evident cryptographic labels in under 60 seconds
+              Anchor small-batch harvests to Solana &amp; print tamper-evident cryptographic labels in under 60 seconds
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <button
+            type="button"
+            onClick={handleConnectWallet}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 font-bold text-cyan-300 hover:bg-cyan-500/20 transition shadow-sm"
+          >
+            <ZapIcon size={14} className="text-cyan-400" />
+            {walletAddress
+              ? `Phantom: ${walletAddress.slice(0, 4)}…${walletAddress.slice(-4)}`
+              : "Connect Phantom"}
+          </button>
           <div className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 backdrop-blur-md px-3.5 py-2 shadow-sm">
             <Link2Icon size={14} className="text-cyan-400" />
             <span className="text-slate-500">Network:</span>
-            <strong className="text-slate-200">Base L2 (84532)</strong>
+            <strong className="text-slate-200">
+              {solanaConfigured ? "Solana Devnet" : "Local Registry (Solana Ready)"}
+            </strong>
           </div>
           <div className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 backdrop-blur-md px-3.5 py-2 shadow-sm">
             <DatabaseIcon size={14} className="text-cyan-400" />
